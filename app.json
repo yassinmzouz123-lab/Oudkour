@@ -6,6 +6,9 @@
     "orientation": "portrait",
     "android": {
       "package": "com.oudkour.app"
-    }
+    },
+    "plugins": [
+      "expo-font"
+    ]
   }
 }
