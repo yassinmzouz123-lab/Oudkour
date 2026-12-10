@@ -1,0 +1,536 @@
+import React, { useState } from 'react';
+import {
+  SafeAreaView,
+  View,
+  Text,
+  TouchableOpacity,
+  FlatList,
+  Modal,
+  TextInput,
+  StyleSheet,
+  Vibration,
+  StatusBar,
+} from 'react-native';
+
+const INITIAL_ADHKAR = [
+  { id: '1', title: 'سبحان الله', target: 33, count: 0, total: 0, lastDate: 'لم يُفتح بعد' },
+  { id: '2', title: 'الحمد لله', target: 33, count: 0, total: 0, lastDate: 'لم يُفتح بعد' },
+  { id: '3', title: 'الله أكبر', target: 33, count: 0, total: 0, lastDate: 'لم يُفتح بعد' },
+  { id: '4', title: 'اللهم صل على محمد', target: 100, count: 0, total: 0, lastDate: 'لم يُفتح بعد' },
+  { id: '5', title: 'أستغفر الله', target: 100, count: 0, total: 143, lastDate: '2026/12/06' },
+];
+
+export default function App() {
+  const [adhkar, setAdhkar] = useState(INITIAL_ADHKAR);
+  const [activeId, setActiveId] = useState(null); // null = القائمة الرئيسية، id = شاشة السبحة
+  const [vibrateEnabled, setVibrateEnabled] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // نافذة إضافة ذكر جديد
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [newTitle, setNewTitle] = useState('');
+  const [newTarget, setNewTarget] = useState('33');
+
+  const grandTotal = adhkar.reduce((sum, item) => sum + item.total, 0);
+  const activeIndex = adhkar.findIndex((item) => item.id === activeId);
+  const activeItem = activeIndex >= 0 ? adhkar[activeIndex] : null;
+
+  const todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, '/');
+
+  const openDhikr = (id) => {
+    setMenuOpen(false);
+    setAdhkar((prev) =>
+      prev.map((item) =>
+        item.id === id ? { ...item, lastDate: todayStr } : item
+      )
+    );
+    setActiveId(id);
+  };
+
+  const handleTap = () => {
+    if (!activeItem) return;
+
+    setAdhkar((prev) =>
+      prev.map((item) => {
+        if (item.id !== activeItem.id) return item;
+        const nextCount = item.count + 1;
+        const completedCycle = nextCount >= item.target;
+
+        if (vibrateEnabled && completedCycle) {
+          Vibration.vibrate(140);
+        }
+
+        return {
+          ...item,
+          count: completedCycle ? 0 : nextCount,
+          total: item.total + 1,
+          lastDate: todayStr,
+        };
+      })
+    );
+  };
+
+  const handleResetCurrent = () => {
+    if (!activeItem) return;
+    setAdhkar((prev) =>
+      prev.map((item) =>
+        item.id === activeItem.id ? { ...item, count: 0, total: 0 } : item
+      )
+    );
+    setMenuOpen(false);
+  };
+
+  const cycleTarget = () => {
+    if (!activeItem) return;
+    const targets = [33, 100, 1000];
+    const nextTarget = targets[(targets.indexOf(activeItem.target) + 1) % targets.length];
+    setAdhkar((prev) =>
+      prev.map((item) =>
+        item.id === activeItem.id ? { ...item, target: nextTarget, count: 0 } : item
+      )
+    );
+    setMenuOpen(false);
+  };
+
+  const handleAddDhikr = () => {
+    const cleanTitle = newTitle.trim();
+    const parsedTarget = parseInt(newTarget, 10);
+    if (!cleanTitle) return;
+
+    const newItem = {
+      id: Date.now().toString(),
+      title: cleanTitle,
+      target: parsedTarget > 0 ? parsedTarget : 33,
+      count: 0,
+      total: 0,
+      lastDate: 'لم يُفتح بعد',
+    };
+
+    setAdhkar((prev) => [...prev, newItem]);
+    setNewTitle('');
+    setNewTarget('33');
+    setAddModalOpen(false);
+  };
+
+  // شاشة السبحة الداخلية للذكر المختار
+  if (activeItem) {
+    const cycles = Math.floor(activeItem.total / activeItem.target);
+
+    return (
+      <SafeAreaView style={styles.screenDark}>
+        <StatusBar barStyle="light-content" backgroundColor="#138838" />
+
+        {/* الشريط العلوي الأخضر */}
+        <View style={styles.topBar}>
+          <TouchableOpacity onPress={() => { setMenuOpen(false); setActiveId(null); }} style={styles.iconBtn}>
+            <Text style={styles.topBarText}>←</Text>
+          </TouchableOpacity>
+
+          <Text style={styles.topBarBadge}>الهدف: {activeItem.target}</Text>
+
+          <TouchableOpacity onPress={() => setMenuOpen((o) => !o)} style={styles.iconBtn}>
+            <Text style={styles.topBarText}>⋮</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* قائمة الخيارات المنسدلة */}
+        {menuOpen && (
+          <View style={styles.dropdownMenu}>
+            <TouchableOpacity style={styles.dropdownItem} onPress={cycleTarget}>
+              <Text style={styles.dropdownText}>تغيير الدورة ({activeItem.target})</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.dropdownItem} onPress={handleResetCurrent}>
+              <Text style={styles.dropdownText}>تصفير العداد</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.dropdownItem}
+              onPress={() => {
+                setVibrateEnabled((v) => !v);
+                setMenuOpen(false);
+              }}
+            >
+              <Text style={styles.dropdownText}>
+                الاهتزاز: {vibrateEnabled ? 'مفعّل ✓' : 'متوقف'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* محتوى السبحة */}
+        <View style={styles.counterScreenBody}>
+          <Text style={styles.dhikrHeading}>{activeItem.title}</Text>
+
+          <View style={styles.statsRow}>
+            <View style={styles.statBox}>
+              <Text style={styles.statLabel}>العدد الكلي</Text>
+              <Text style={styles.statValue}>{activeItem.total}</Text>
+            </View>
+            <View style={styles.statBox}>
+              <Text style={styles.statLabel}>عدد الدورات</Text>
+              <Text style={styles.statValue}>{cycles}</Text>
+            </View>
+          </View>
+
+          <TouchableOpacity
+            style={styles.bigCircle}
+            onPress={handleTap}
+            activeOpacity={0.75}
+          >
+            <Text style={styles.circleNumber}>{activeItem.count}</Text>
+            <Text style={styles.circleSub}>من {activeItem.target}</Text>
+          </TouchableOpacity>
+
+          {/* أزرار السابق والتالي */}
+          <View style={styles.navButtonsRow}>
+            {activeIndex > 0 ? (
+              <TouchableOpacity
+                style={styles.navBtn}
+                onPress={() => openDhikr(adhkar[activeIndex - 1].id)}
+              >
+                <Text style={styles.navBtnText}>السابق</Text>
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.navBtnPlaceholder} />
+            )}
+
+            {activeIndex < adhkar.length - 1 ? (
+              <TouchableOpacity
+                style={styles.navBtn}
+                onPress={() => openDhikr(adhkar[activeIndex + 1].id)}
+              >
+                <Text style={styles.navBtnText}>التالي</Text>
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.navBtnPlaceholder} />
+            )}
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  // الشاشة الرئيسية: قائمة الأذكار + المجموع الكلي + زر الإضافة
+  return (
+    <SafeAreaView style={styles.screenDark}>
+      <StatusBar barStyle="light-content" backgroundColor="#138838" />
+
+      {/* الشريط العلوي */}
+      <View style={styles.homeHeader}>
+        <View>
+          <Text style={styles.homeTitle}>المسبحة الإلكترونية</Text>
+          <Text style={styles.homeSub}>المجموع الكلي: {grandTotal}</Text>
+        </View>
+        <TouchableOpacity style={styles.addHeaderBtn} onPress={() => setAddModalOpen(true)}>
+          <Text style={styles.addHeaderBtnText}>+ إضافة</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* قائمة الأذكار */}
+      <FlatList
+        data={adhkar}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={styles.listContent}
+        renderItem={({ item }) => (
+          <TouchableOpacity
+            style={styles.dhikrCard}
+            onPress={() => openDhikr(item.id)}
+            activeOpacity={0.8}
+          >
+            <View style={styles.cardLeft}>
+              <Text style={styles.cardDate}>{item.lastDate}</Text>
+              <Text style={styles.cardTarget}>دورة: {item.target}</Text>
+            </View>
+
+            <View style={styles.cardRight}>
+              <Text style={styles.cardTitle}>{item.title}</Text>
+              <Text style={styles.cardTotal}>{item.total}</Text>
+            </View>
+          </TouchableOpacity>
+        )}
+      />
+
+      {/* شريط سفلي أخضر */}
+      <View style={styles.bottomBar}>
+        <Text style={styles.bottomBarText}>عدد الأذكار: {adhkar.length}</Text>
+        <Text style={styles.bottomBarText}>المجموع: {grandTotal}</Text>
+      </View>
+
+      {/* نافذة إضافة ذكر جديد */}
+      <Modal visible={addModalOpen} transparent animationType="fade">
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>إضافة ذكر جديد</Text>
+
+            <TextInput
+              style={styles.modalInput}
+              placeholder="اكتب الذكر (مثلاً: لا حول ولا قوة إلا بالله)"
+              placeholderTextColor="#8AA396"
+              value={newTitle}
+              onChangeText={setNewTitle}
+            />
+
+            <TextInput
+              style={styles.modalInput}
+              placeholder="عدد الدورة (مثلاً: 33 أو 100)"
+              placeholderTextColor="#8AA396"
+              keyboardType="numeric"
+              value={newTarget}
+              onChangeText={setNewTarget}
+            />
+
+            <View style={styles.modalActions}>
+              <TouchableOpacity style={styles.cancelBtn} onPress={() => setAddModalOpen(false)}>
+                <Text style={styles.cancelBtnText}>إلغاء</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity style={styles.saveBtn} onPress={handleAddDhikr}>
+                <Text style={styles.saveBtnText}>حفظ</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screenDark: {
+    flex: 1,
+    backgroundColor: '#121815',
+  },
+  homeHeader: {
+    backgroundColor: '#138838',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  homeTitle: {
+    color: '#FFFFFF',
+    fontSize: 20,
+    fontWeight: 'bold',
+    textAlign: 'right',
+  },
+  homeSub: {
+    color: '#D8F3DC',
+    fontSize: 13,
+    marginTop: 2,
+    textAlign: 'right',
+  },
+  addHeaderBtn: {
+    backgroundColor: '#0B5723',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#74C69D',
+  },
+  addHeaderBtnText: {
+    color: '#FFFFFF',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  listContent: {
+    padding: 12,
+    paddingBottom: 24,
+  },
+  dhikrCard: {
+    backgroundColor: '#1B241F',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 10,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#293830',
+  },
+  cardLeft: {
+    alignItems: 'flex-start',
+  },
+  cardDate: {
+    color: '#889E92',
+    fontSize: 12,
+    marginBottom: 4,
+  },
+  cardTarget: {
+    color: '#74C69D',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  cardRight: {
+    alignItems: 'flex-end',
+  },
+  cardTitle: {
+    color: '#FFFFFF',
+    fontSize: 19,
+    fontWeight: 'bold',
+    marginBottom: 4,
+  },
+  cardTotal: {
+    color: '#95D5B2',
+    fontSize: 15,
+    fontWeight: 'bold',
+  },
+  bottomBar: {
+    backgroundColor: '#138838',
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  bottomBarText: {
+    color: '#FFFFFF',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  topBar: {
+    backgroundColor: '#138838',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  iconBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  topBarText: {
+    color: '#FFFFFF',
+    fontSize: 22,
+    fontWeight: 'bold',
+  },
+  topBarBadge: {
+    color: '#E8F5EE',
+    fontSize: 15,
+    fontWeight: 'bold',
+    backgroundColor: '#0D6328',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 14,
+  },
+  dropdownMenu: {
+    position: 'absolute',
+    top: 56,
+    left: 14,
+    backgroundColor: '#1F2B24',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#2E8B57',
+    zIndex: 20,
+    minWidth: 180,
+  },
+  dropdownItem: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#2B3A31',
+  },
+  dropdownText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    textAlign: 'right',
+  },
+  counterScreenBody: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 28,
+    paddingHorizontal: 20,
+  },
+  dhikrHeading: {
+    color: '#FFFFFF',
+    fontSize: 28,
+    fontWeight: 'bold',
+    textAlign: 'center',
+  },
+  statsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    width: '100%',
+  },
+  statBox: {
+    alignItems: 'center',
+  },
+  statLabel: {
+    color: '#A7C4B5',
+    fontSize: 14,
+    marginBottom: 4,
+  },
+  statValue: {
+    color: '#74C69D',
+    fontSize: 22,
+    fontWeight: 'bold',
+  },
+  bigCircle: {
+    width: 190,
+    height: 190,
+    borderRadius: 95,
+    backgroundColor: '#16221C',
+    borderWidth: 4,
+    borderColor: '#2ECC71',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  circleNumber: {
+    color: '#FFFFFF',
+    fontSize: 58,
+    fontWeight: 'bold',
+  },
+  circleSub: {
+    color: '#95D5B2',
+    fontSize: 14,
+    marginTop: 2,
+  },
+  navButtonsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    width: '100%',
+    gap: 12,
+  },
+  navBtn: {
+    flex: 1,
+    backgroundColor: '#1E2A23',
+    borderWidth: 1,
+    borderColor: '#2E6F4E',
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  navBtnPlaceholder: {
+    flex: 1,
+  },
+  navBtnText: {
+    color: '#D8F3DC',
+    fontSize: 15,
+    fontWeight: 'bold',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalCard: {
+    backgroundColor: '#1B241F',
+    borderRadius: 16,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: '#2E8B57',
+  },
+  modalTitle: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: 'bold',
+    textAlign: 'right',
+    marginBottom: 14,
+  },
+  modalInput: {
+    backgroundColor: '#121815',
+    color: '#FFFFFF',
+    borderRadius: 10,
+    borderWidth: 1,
+    border
